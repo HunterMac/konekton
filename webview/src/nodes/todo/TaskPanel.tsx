@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { createPortal } from 'react-dom';
-import { expandDateShortcuts, listTokens, readTokens, replaceTaskLines, retitle, retitleTask, taskFullText, taskMeta, type TodoDoc, type TodoEdit } from '../../../../src/shared/todoFormat';
+import { deleteTask, expandDateShortcuts, listTokens, readTokens, replaceTaskLines, retitle, retitleTask, taskFullText, taskMeta, type TodoDoc, type TodoEdit } from '../../../../src/shared/todoFormat';
 import { Codicon } from '../../ui/icons';
 import { TodoDetails } from './TodoDetails';
 import { isValidTitle, MIN_TITLE_LENGTH } from './TitleEditor';
@@ -34,7 +34,8 @@ interface Props {
   apply(edit: TodoEdit): void;
   /** Unset: no "+ Add subtask". */
   onAddSubtask?(): void;
-  onClose(): void;
+  /** `outside`: closed by a press outside the panel; the press decides where the focus goes. */
+  onClose(outside?: boolean): void;
   /** Each new value (above 0) puts the caret in the title. */
   focusTitle?: number;
 }
@@ -94,6 +95,25 @@ export function TaskPanel(p: Props) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [p.doc, p.index, p.zoom, p.box.y, standalone]);
 
+  // A press outside the panel closes it. A press on the task itself does not: its title toggles the panel.
+  const closeRef = useRef(p.onClose);
+  closeRef.current = p.onClose;
+  const anchorRef = useRef(p.anchor);
+  anchorRef.current = p.anchor;
+  useEffect(() => {
+    const onDown = (e: PointerEvent) => {
+      const panel = panelRef.current;
+      const target = e.target as Node | null;
+      if (!panel || !target || panel.contains(target) || anchorRef.current()?.contains(target)) return;
+      // Save the field being typed in first: it would not see its blur once the panel is gone.
+      const active = document.activeElement;
+      if (active instanceof HTMLElement && panel.contains(active)) active.blur();
+      closeRef.current(true);
+    };
+    document.addEventListener('pointerdown', onDown, true);
+    return () => document.removeEventListener('pointerdown', onDown, true);
+  }, []);
+
   // A panel low on the page is brought into view.
   useEffect(() => {
     if (standalone && host) panelRef.current?.scrollIntoView({ block: 'nearest' });
@@ -140,7 +160,7 @@ export function TaskPanel(p: Props) {
             if (text !== '' && text !== full) p.apply(retitleTask(p.doc, p.index, text));
           }}
         />
-        <button type="button" className="eb-todo-panel-close" title="Close (Esc)" onClick={p.onClose}>
+        <button type="button" className="eb-todo-panel-close" title="Close (Esc)" onClick={() => p.onClose()}>
           <Codicon name="close" />
         </button>
       </div>
@@ -154,7 +174,18 @@ export function TaskPanel(p: Props) {
             }}
           />
         ) : (
-          <TodoDetails doc={p.doc} index={p.index} today={p.today} apply={p.apply} onRawEdit={() => setRaw(true)} onAddSubtask={p.onAddSubtask} />
+          <TodoDetails
+            doc={p.doc}
+            index={p.index}
+            today={p.today}
+            apply={p.apply}
+            onRawEdit={() => setRaw(true)}
+            onAddSubtask={p.onAddSubtask}
+            onDelete={() => {
+              p.apply(deleteTask(p.doc, p.index));
+              p.onClose();
+            }}
+          />
         )}
       </div>
     </div>,

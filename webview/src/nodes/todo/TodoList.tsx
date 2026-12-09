@@ -79,7 +79,13 @@ export function TodoList({ path, text, fontSize, width, box, nodeId, standalone 
   const contentRef = useRef<HTMLDivElement>(null);
 
   const [selected, setSelected] = useState<TaskRef | null>(null);
-  const [open, setOpenRef] = useState<TaskRef | null>(null);
+  const [open, setOpenState] = useState<TaskRef | null>(null);
+  /** The open task as last set, before React renders it: effects that run in between read this one. */
+  const openNow = useRef<TaskRef | null>(null);
+  const setOpenRef = (ref: TaskRef | null) => {
+    openNow.current = ref;
+    setOpenState(ref);
+  };
   /** Open (or with null close) the details panel of a task; opening closes the panel of any other object. */
   const setOpen = (ref: TaskRef | null) => {
     setOpenRef(ref);
@@ -96,14 +102,20 @@ export function TodoList({ path, text, fontSize, width, box, nodeId, standalone 
   const [titleFocus, setTitleFocus] = useState(0);
   useReleasePanel(nodeId);
 
+  /** A subtask just added from the details panel: removed again if its panel closes while it is still empty. */
+  const fresh = useRef<TaskRef | null>(null);
+
   // Keep the refs on their tasks when the text changes (our edits and outside edits).
   const prevDoc = useRef(doc);
-  const pendingFocus = useRef<{ line: number; edit: boolean } | null>(null);
+  const pendingFocus = useRef<{ line: number; edit: boolean; open?: boolean } | null>(null);
   useLayoutEffect(() => {
     const from = prevDoc.current;
     prevDoc.current = doc;
     if (from === doc) return;
-    setOpenRef((r) => remap(from, doc, r));
+    // The ref and the state setter directly: both stay the same between renders.
+    openNow.current = remap(from, doc, openNow.current);
+    setOpenState(openNow.current);
+    fresh.current = remap(from, doc, fresh.current);
     setConfirm((r) => remap(from, doc, r));
     const focus = pendingFocus.current;
     pendingFocus.current = null;
@@ -111,11 +123,20 @@ export function TodoList({ path, text, fontSize, width, box, nodeId, standalone 
     if (focus && at >= 0) {
       setSelected(refAt(doc, at));
       setEditing(focus.edit ? refAt(doc, at) : null);
+      if (focus.open) {
+        // Like a click on its title: the details of the task open with the caret in the title.
+        openNow.current = refAt(doc, at);
+        setOpenState(openNow.current);
+        // This object owns the panel now: the + of a row can open it while another object owns it.
+        store.getState().setTodoPanelOwner(nodeId);
+        fresh.current = refAt(doc, at);
+        setTitleFocus((n) => n + 1);
+      }
     } else {
       setSelected((r) => remap(from, doc, r));
       setEditing((r) => remap(from, doc, r));
     }
-  }, [doc]);
+  }, [doc, store, nodeId]);
 
   const selIndex = resolve(doc, selected);
   // The panel shows only while this object owns it.
@@ -160,11 +181,30 @@ export function TodoList({ path, text, fontSize, width, box, nodeId, standalone 
   });
   const people = useMemo(() => countWords(doc, 'people'), [doc]);
 
+  // A new subtask whose panel closed (or moved to another task) without a title is removed, as an empty new task
+  // is in the title editor.
+  useEffect(() => {
+    const f = fresh.current;
+    if (!f) return;
+    const i = resolve(doc, f);
+    if (i < 0) {
+      fresh.current = null;
+      return;
+    }
+    if (store.getState().todoPanelOwner === nodeId && resolve(doc, openNow.current) === i) return;
+    fresh.current = null;
+    const t = doc.tasks[i];
+    if (taskFullText(t) === '' && t.children.length === 0 && t.data.every((e) => META_KEYS.includes(e.key))) apply(deleteTask(doc, i));
+  });
+
   const focusList = () => listRef.current?.focus({ preventScroll: true });
 
-  /** Write an edit. `focus` selects the task at `edit.focus`; `editTitle` also opens its title editor. */
-  const apply = (edit: TodoEdit, opts: { editTitle?: boolean } = {}) => {
-    if (edit.focus !== undefined) pendingFocus.current = { line: edit.focus, edit: opts.editTitle === true };
+  /**
+   * Write an edit. `focus` selects the task at `edit.focus`; `editTitle` also opens its title editor, `openPanel`
+   * its details panel.
+   */
+  const apply = (edit: TodoEdit, opts: { editTitle?: boolean; openPanel?: boolean } = {}) => {
+    if (edit.focus !== undefined) pendingFocus.current = { line: edit.focus, edit: opts.editTitle === true, open: opts.openPanel === true };
     if (edit.text === doc.lines.join('\n')) {
       pendingFocus.current = null;
       if (edit.focus !== undefined) {
@@ -261,6 +301,12 @@ export function TodoList({ path, text, fontSize, width, box, nodeId, standalone 
   };
 
   const newTask = (after: number | null) => apply(insertTask(doc, after), { editTitle: true });
+
+  /** A new last subtask of `i`, with its details panel open and the caret in its title. */
+  const addSubtask = (i: number) => {
+    toggleCollapsed(i, false);
+    apply(insertSubtask(doc, i), { openPanel: true });
+  };
 
   const commitTitle = (i: number, value: string, next: TitleNext, kept: string[]) => {
     const task = doc.tasks[i];
@@ -448,6 +494,7 @@ export function TodoList({ path, text, fontSize, width, box, nodeId, standalone 
         }}
         onToggle={() => toggleDone(i)}
         onFold={() => toggleCollapsed(i)}
+        onAddSubtask={() => addSubtask(i)}
         onOpen={() => {
           // A second click on the title of the open task closes the details.
           if (isOpen) {
@@ -538,13 +585,10 @@ export function TodoList({ path, text, fontSize, width, box, nodeId, standalone 
           scroller={() => listRef.current}
           focusTitle={titleFocus}
           apply={(edit) => apply(edit)}
-          onAddSubtask={() => {
-            toggleCollapsed(openIndex, false);
-            apply(insertSubtask(doc, openIndex), { editTitle: true });
-          }}
-          onClose={() => {
+          onAddSubtask={() => addSubtask(openIndex)}
+          onClose={(outside) => {
             setOpen(null);
-            focusList();
+            if (!outside) focusList();
           }}
         />
       )}
@@ -649,6 +693,8 @@ interface RowProps {
   onSelect(): void;
   onToggle(): void;
   onFold(): void;
+  /** The `+` at the end of a top task's row. */
+  onAddSubtask(): void;
   onOpen(): void;
   onGripDown(e: ReactPointerEvent): void;
   onGripMove(e: ReactPointerEvent): void;
@@ -741,6 +787,11 @@ function TaskRow(p: RowProps) {
         <span className="eb-warning" title={t.problems.join('\n')}>
           <Codicon name="warning" />
         </span>
+      )}
+      {t.parent === null && (
+        <button type="button" className="eb-todo-row-add-sub" title="Add subtask" onClick={p.onAddSubtask}>
+          <Codicon name="add" />
+        </button>
       )}
     </div>
   );

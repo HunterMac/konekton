@@ -28,7 +28,8 @@ import { DocSync } from './sync';
 import { ALL_FEATURES, type HostFeatures } from './host';
 import type { SnapGuide } from './snapping';
 
-export type Tool = 'select' | 'sticky' | 'rectangle' | 'file' | 'link' | 'todo';
+/** `hand` drags the board around and leaves the objects alone (like the hand of Miro). */
+export type Tool = 'select' | 'hand' | 'sticky' | 'rectangle' | 'file' | 'link' | 'todo';
 export type NodeKind = BoardNode['kind'];
 
 export const GRID_STEP = 20;
@@ -537,7 +538,14 @@ export function createBoardStore(post: (message: WebviewMessage) => void, initia
         if (same(nodes, s.selNodes) && same(edges, s.selEdges)) return;
         set({ selNodes: nodes, selEdges: edges });
       },
-      setTool: (tool) => set({ tool }),
+      setTool(tool) {
+        // The hand only moves the board: whatever was being edited or opened is left first.
+        if (tool === 'hand') {
+          const prev = get().editing;
+          if (prev && get().fileEdits[prev.nodeId]) get().endFileEdit(prev.nodeId);
+          set({ tool, editing: null, labelEditing: null, contextMenu: null, chooser: null, todoPanelOwner: null });
+        } else set({ tool });
+      },
       setEditing(editing) {
         const prev = get().editing;
         // Leaving a file node commits (saves) its edit.

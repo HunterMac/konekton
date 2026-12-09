@@ -187,6 +187,28 @@ describe('canvasFormat', () => {
       expect(JSON.parse(serialize(doc))).toEqual(JSON.parse(text));
     });
 
+    it('reads and writes the Board height and the hidden subtasks of a file reference', () => {
+      const text = JSON.stringify({
+        nodes: [
+          { id: 'a', type: 'file', x: 0, y: 0, width: 320, height: 240, file: 'a.todo.md', konekton: { fontSize: 14, align: 'left', bold: false, boardHeight: 480, boardSubtasks: false } },
+          { id: 'b', type: 'file', x: 0, y: 0, width: 320, height: 240, file: 'b.todo.md', konekton: { fontSize: 14, align: 'left', bold: false, boardHeight: 'tall', boardSubtasks: true } },
+        ],
+        edges: [],
+      });
+      const doc = parseOk(text);
+      const [a, b] = boardNodes(doc);
+      expect(a).toMatchObject({ boardHeight: 480, boardSubtasks: false });
+      expect(a.elExtra).toEqual({});
+      // Invalid values stay verbatim and are not read.
+      expect(b).not.toHaveProperty('boardHeight');
+      expect(b).not.toHaveProperty('boardSubtasks');
+      expect(b.elExtra).toEqual({ boardHeight: 'tall', boardSubtasks: true });
+      expect(JSON.parse(serialize(doc))).toEqual(JSON.parse(text));
+      // Shown again: the key goes.
+      const shown = serialize({ ...doc, nodes: doc.nodes.map((n) => (n.kind === 'file' && n.id === 'a' ? { ...n, boardSubtasks: undefined } : n)) });
+      expect(JSON.parse(shown).nodes[0].konekton).toEqual({ fontSize: 14, align: 'left', bold: false, boardHeight: 480 });
+    });
+
     it('writes a view set over an invalid one', () => {
       const text = JSON.stringify({
         nodes: [{ id: 'b', type: 'file', x: 0, y: 0, width: 320, height: 240, file: 'b.todo.md', konekton: { fontSize: 14, align: 'left', bold: false, view: 'grid' } }],

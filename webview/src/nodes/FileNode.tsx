@@ -1,4 +1,4 @@
-import { useEffect, useRef, type KeyboardEvent } from 'react';
+import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import type { NodeProps, Node } from '@xyflow/react';
 import { isTextFilePath, type FileNode as FileModel, type FileView } from '../../../src/shared/canvasFormat';
 import { isTodoPath } from '../../../src/shared/todoFormat';
@@ -8,6 +8,7 @@ import { Codicon } from '../ui/icons';
 import { keepNativeUndo } from '../ui/textKeys';
 import { TextToolbar } from '../ui/TextToolbar';
 import { ConnectionBalls } from './ConnectionBalls';
+import { FileFullscreen } from './FileFullscreen';
 import { PlanBadges, isDone, type ObjectData } from './PlanBadges';
 import { ResizeCorner } from './ResizeCorner';
 import { TodoBoard } from './todo/TodoBoard';
@@ -35,9 +36,16 @@ export function FileNode({ id, data }: NodeProps<FileRFNode>) {
   const fileReferences = useBoard((s) => s.features.fileReferences);
   const todoFullscreen = useBoard((s) => s.features.todoFullscreen);
   const areaRef = useRef<HTMLTextAreaElement>(null);
+  /** The text is edited over the whole page (Text view). */
+  const [full, setFull] = useState(false);
+
+  // An edit ended elsewhere (Reload, another object edited) closes the page-wide editor too.
+  useEffect(() => {
+    if (full && !edit) setFull(false);
+  }, [full, edit]);
 
   useEffect(() => {
-    if (editing && edit) {
+    if (editing && edit && !full) {
       const el = areaRef.current;
       if (el) {
         el.focus();
@@ -59,7 +67,18 @@ export function FileNode({ id, data }: NodeProps<FileRFNode>) {
     if (v === view) return;
     if (edit) store.getState().endFileEdit(id);
     // The default view is not written, so plain boards stay clean.
-    store.getState().updateNode(id, { view: v === (todoFile ? 'todo' : 'text') ? undefined : v });
+    const patch: Record<string, unknown> = { view: v === (todoFile ? 'todo' : 'text') ? undefined : v };
+    // Board mode keeps a height of its own: the list fits its height to the tasks, the lanes keep the one set by hand.
+    if (view === 'board') patch.boardHeight = node.height;
+    if (v === 'board' && node.boardHeight !== undefined) patch.height = node.boardHeight;
+    store.getState().updateNode(id, patch);
+  };
+  const showSubtasks = node.boardSubtasks !== false;
+  /** The page-wide text editor: Text view of a text file that can be read. */
+  const canFullEdit = fileReferences && view === 'text' && status === 'ok' && isTextFilePath(node.file);
+  const openFull = () => {
+    store.getState().beginFileEdit(id);
+    setFull(true);
   };
   const textStyle = { fontSize: node.fontSize, textAlign: node.align, fontWeight: node.bold ? 700 : 400 } as const;
 
@@ -87,10 +106,10 @@ export function FileNode({ id, data }: NodeProps<FileRFNode>) {
   } else if (view === 'todo' && todoFile && !edit) {
     body = <TodoList path={node.file} text={text ?? ''} fontSize={node.fontSize} width={node.width} box={node} nodeId={id} />;
   } else if (view === 'board' && todoFile && !edit) {
-    body = <TodoBoard path={node.file} text={text ?? ''} fontSize={node.fontSize} width={node.width} box={node} nodeId={id} />;
+    body = <TodoBoard path={node.file} text={text ?? ''} fontSize={node.fontSize} width={node.width} box={node} nodeId={id} showSubtasks={showSubtasks} />;
   } else if (view === 'timeline' && todoFile && !edit) {
     body = <TodoTimeline path={node.file} text={text ?? ''} fontSize={node.fontSize} width={node.width} box={node} nodeId={id} />;
-  } else if (editing && edit) {
+  } else if (editing && edit && !full) {
     body = (
       <textarea
         ref={areaRef}
@@ -141,7 +160,23 @@ export function FileNode({ id, data }: NodeProps<FileRFNode>) {
               </button>
             </span>
           )}
-          {todoFile && todoFullscreen && fileReferences && !missing && (
+          {todoFile && fileReferences && !missing && view === 'board' && (
+            <button
+              type="button"
+              className={`eb-btn eb-open nodrag${showSubtasks ? ' active' : ''}`}
+              title={showSubtasks ? 'Hide subtasks on the cards' : 'Show subtasks on the cards'}
+              aria-pressed={showSubtasks}
+              onClick={() => store.getState().updateNode(id, { boardSubtasks: showSubtasks ? false : undefined })}
+            >
+              <Codicon name="list-tree" />
+            </button>
+          )}
+          {canFullEdit && (
+            <button type="button" className="eb-btn eb-open nodrag" title="Edit fullscreen" onClick={openFull}>
+              <Codicon name="screen-full" />
+            </button>
+          )}
+          {todoFile && todoFullscreen && fileReferences && !missing && view !== 'text' && (
             <button type="button" className="eb-btn eb-open nodrag" title="Open fullscreen" onClick={() => store.getState().openTodoFullscreen(id)}>
               <Codicon name="screen-full" />
             </button>
@@ -168,6 +203,7 @@ export function FileNode({ id, data }: NodeProps<FileRFNode>) {
       <PlanBadges node={node} plans={data.plans} />
       <ConnectionBalls />
       <ResizeCorner id={id} />
+      {full && edit && <FileFullscreen nodeId={id} path={node.file} onClose={() => setFull(false)} />}
     </>
   );
 }

@@ -121,6 +121,8 @@ function Board() {
   const parseError = useBoard((s) => s.parseError);
   const dropHint = useBoard((s) => s.dropHint);
   const mode = useBoard((s) => s.mode);
+  /** The hand tool: a left drag anywhere moves the board, objects take no clicks. */
+  const hand = mode === 'chaos' && tool === 'hand';
   const [todayDate, setTodayDate] = useState(today);
 
   // The date moves on at midnight. A check each minute also catches a wake from sleep, and a tab shown again.
@@ -585,7 +587,7 @@ function Board() {
     (event: React.MouseEvent) => {
       const api = store.getState();
       const kind = api.tool;
-      if (kind === 'select') return false;
+      if (kind === 'select' || kind === 'hand') return false;
       const at = rf.screenToFlowPosition({ x: event.clientX, y: event.clientY });
       void (async () => {
         if (kind === 'sticky' || kind === 'rectangle') {
@@ -716,6 +718,10 @@ function Board() {
       } else if (mod && e.key.toLowerCase() === 'd') {
         e.preventDefault();
         api.duplicateSelection();
+      } else if (!mod && !e.altKey && (e.key.toLowerCase() === 'v' || e.key.toLowerCase() === 'h')) {
+        // Tool keys as in Miro: V select, H hand.
+        e.preventDefault();
+        api.setTool(e.key.toLowerCase() === 'h' ? 'hand' : 'select');
       }
     };
     const onCopy = (e: ClipboardEvent) => {
@@ -814,7 +820,7 @@ function Board() {
   return (
     <div
       ref={rootRef}
-      className={`eb-board${tool !== 'select' ? ' eb-tool-active' : ''}${morph ? ' eb-morphing' : ''}`}
+      className={`eb-board${tool !== 'select' && tool !== 'hand' ? ' eb-tool-active' : ''}${hand ? ' eb-hand' : ''}${morph ? ' eb-morphing' : ''}`}
       data-vscode-context='{"preventDefaultContextMenuItems": true}'
       onContextMenu={(e) => e.preventDefault()}
       onPointerMove={onPointerMove}
@@ -842,9 +848,9 @@ function Board() {
         minZoom={MIN_ZOOM}
         maxZoom={MAX_ZOOM}
         snapToGrid={false}
-        selectionOnDrag={mode === 'chaos'}
+        selectionOnDrag={mode === 'chaos' && !hand}
         selectionMode={SelectionMode.Partial}
-        panOnDrag={mode === 'chaos' ? [1] : [0, 1]}
+        panOnDrag={mode === 'chaos' && !hand ? [1] : [0, 1]}
         panActivationKeyCode="Space"
         multiSelectionKeyCode="Shift"
         zoomOnScroll={false}

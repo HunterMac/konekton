@@ -92,6 +92,10 @@ export interface FileNode extends NodeBase, TextStyle {
   subpath?: string;
   /** Unset: the default for the file (todo mode for `*.todo.md`). */
   view?: FileView;
+  /** Height of the object in Board mode, kept while another view (the list fits its own height) shows. */
+  boardHeight?: number;
+  /** False: Board mode hides the subtasks on the cards. Unset: they show. */
+  boardSubtasks?: false;
 }
 
 export interface LinkNode extends NodeBase {
@@ -280,6 +284,8 @@ function parseNode(raw: unknown): AnyNode {
     case 'file': {
       if (typeof raw.file !== 'string') return { kind: 'unsupported', id: raw.id, raw };
       const view = el.view === 'todo' || el.view === 'board' || el.view === 'timeline' || el.view === 'text' ? el.view : undefined;
+      const boardHeight = typeof el.boardHeight === 'number' && Number.isFinite(el.boardHeight) && el.boardHeight > 0 ? el.boardHeight : undefined;
+      const hideSubtasks = el.boardSubtasks === false;
       return {
         kind: 'file',
         ...geometry(FILE_DEFAULTS),
@@ -288,7 +294,12 @@ function parseNode(raw: unknown): AnyNode {
         ...style(FILE_DEFAULTS),
         ...plan,
         ...(view !== undefined ? { view } : {}),
-        elExtra: splitKeys(el, elKeys(['fontSize', 'align', 'bold', ...(view !== undefined ? ['view'] : [])])),
+        ...(boardHeight !== undefined ? { boardHeight } : {}),
+        ...(hideSubtasks ? { boardSubtasks: false as const } : {}),
+        elExtra: splitKeys(
+          el,
+          elKeys(['fontSize', 'align', 'bold', ...(view !== undefined ? ['view'] : []), ...(boardHeight !== undefined ? ['boardHeight'] : []), ...(hideSubtasks ? ['boardSubtasks'] : [])]),
+        ),
       };
     }
     case 'link': {
@@ -392,10 +403,12 @@ function nodeElExtra(n: NodeBase): Extra {
   return out;
 }
 
-/** `nodeElExtra`, also without an invalid `view` that a view set since the parse replaces. */
+/** `nodeElExtra`, also without an invalid `view`, `boardHeight` or `boardSubtasks` that a value set since the parse replaces. */
 function fileElExtra(n: FileNode): Extra {
   const out = nodeElExtra(n);
   if (n.view !== undefined) delete out.view;
+  if (n.boardHeight !== undefined) delete out.boardHeight;
+  if (n.boardSubtasks !== undefined) delete out.boardSubtasks;
   return out;
 }
 
@@ -439,7 +452,16 @@ function nodeToJson(n: AnyNode): Record<string, Json> {
           ...geometryFields(n, 'file'),
           file: n.file,
           ...(n.subpath !== undefined ? { subpath: n.subpath } : {}),
-          konekton: withExtra({ ...styleFields(n), ...planFields(n), ...(n.view !== undefined ? { view: n.view } : {}) }, fileElExtra(n)),
+          konekton: withExtra(
+            {
+              ...styleFields(n),
+              ...planFields(n),
+              ...(n.view !== undefined ? { view: n.view } : {}),
+              ...(n.boardHeight !== undefined ? { boardHeight: n.boardHeight } : {}),
+              ...(n.boardSubtasks === false ? { boardSubtasks: false } : {}),
+            },
+            fileElExtra(n),
+          ),
         },
         n.extra,
       );

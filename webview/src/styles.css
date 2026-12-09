@@ -68,6 +68,12 @@ body,
   cursor: crosshair;
 }
 
+/* Hand tool: objects, lines and their panels take no pointer events, so every drag reaches the pane and moves the board. */
+.eb-hand .react-flow__viewport *,
+.eb-hand .react-flow__nodesselection * {
+  pointer-events: none !important;
+}
+
 /* ---- Objects ---------------------------------------------------------------------------- */
 
 .eb-node {
@@ -234,6 +240,53 @@ body,
   height: 22px;
 }
 
+/* The text of a file reference over the whole page (Edit fullscreen). */
+.eb-file-full {
+  position: fixed;
+  inset: 0;
+  z-index: 3000;
+  display: flex;
+  flex-direction: column;
+  background: #fff;
+  color: var(--eb-ink);
+}
+
+.eb-file-full-head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px 6px 14px;
+  border-bottom: 1px solid #e3e3e3;
+  font-size: 13px;
+  min-width: 0;
+}
+
+.eb-file-full-hint {
+  margin-left: auto;
+  flex: none;
+  color: var(--eb-muted);
+  font-size: 12px;
+}
+
+.eb-file-full-text {
+  flex: 1 1 auto;
+  min-height: 0;
+  box-sizing: border-box;
+  width: 100%;
+  margin: 0;
+  padding: 16px max(24px, calc((100% - 960px) / 2));
+  border: none;
+  outline: none;
+  resize: none;
+  background: #fff;
+  color: var(--eb-ink);
+  font-family: var(--vscode-editor-font-family, Consolas, 'Courier New', monospace);
+  font-size: 14px;
+  line-height: 1.5;
+  tab-size: 4;
+}
+
 .eb-file-body {
   flex: 1 1 auto;
   min-height: 0;
@@ -348,7 +401,6 @@ textarea.eb-file-text {
 
 .react-flow__handle.eb-ball:hover {
   background: var(--eb-accent);
-  transform: translate(-50%, -50%) scale(1.3);
 }
 
 /* The ball at the end of a task row: a line can start at a single task. Shown while the row is hovered. */
@@ -379,14 +431,18 @@ textarea.eb-file-text {
   transform: translate(0, -50%) scale(1.3);
 }
 
-.react-flow__handle-right.eb-ball:hover,
+/* A hovered ball grows in place: each side keeps React Flow's own shift, which centers the ball on the edge. */
+.react-flow__handle-top.eb-ball:hover,
 .react-flow__handle-left.eb-ball:hover {
-  transform: translate(0, -50%) scale(1.3);
+  transform: translate(-50%, -50%) scale(1.3);
 }
 
-.react-flow__handle-top.eb-ball:hover,
+.react-flow__handle-right.eb-ball:hover {
+  transform: translate(50%, -50%) scale(1.3);
+}
+
 .react-flow__handle-bottom.eb-ball:hover {
-  transform: translate(-50%, 0) scale(1.3);
+  transform: translate(-50%, 50%) scale(1.3);
 }
 
 .eb-resize.react-flow__resize-control.handle {
@@ -1349,6 +1405,38 @@ textarea.eb-file-text {
   padding-top: 1px;
 }
 
+/* The + at the end of a top task's row: a new subtask. Faint until the row is hovered or selected. */
+.eb-todo-row-add-sub {
+  flex: none;
+  font-size: inherit;
+  width: 1.15em;
+  height: 1.35em;
+  padding: 0;
+  border: none;
+  border-radius: 3px;
+  background: none;
+  color: var(--eb-muted);
+  opacity: 0.45;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.eb-todo-row:hover .eb-todo-row-add-sub,
+.eb-todo-row.selected .eb-todo-row-add-sub {
+  opacity: 1;
+}
+
+.eb-todo-row-add-sub:hover {
+  background: rgba(0, 0, 0, 0.08);
+  color: var(--eb-accent);
+}
+
+.eb-todo-row-add-sub .codicon {
+  font-size: 0.86em;
+}
+
 .eb-todo-title-edit {
   position: relative;
 }
@@ -1668,6 +1756,31 @@ textarea.eb-file-text {
   margin-left: auto;
 }
 
+/* Delete in the details panel: a trash icon, red on hover; with subtasks a second click confirms. */
+.eb-todo-delete {
+  font: inherit;
+  font-size: 0.9em;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 5px;
+  border: 1px solid #c4c4c4;
+  border-radius: 3px;
+  background: #fff;
+  color: var(--eb-muted);
+  cursor: pointer;
+}
+
+.eb-todo-delete:hover,
+.eb-todo-delete.confirm {
+  border-color: #d14b4b;
+  color: #c0392b;
+}
+
+.eb-todo-delete.confirm {
+  background: #fdecea;
+}
+
 .eb-todo-raw-lines {
   font-family: var(--vscode-editor-font-family, Consolas, 'Courier New', monospace);
   font-size: 0.9em;
@@ -1884,6 +1997,52 @@ textarea.eb-file-text {
   display: none;
 }
 
+/* Subtasks under a card: a checkbox and the title, which opens their details. */
+.eb-todo-card-subs {
+  margin-top: 3px;
+  padding: 2px 0 0 1.45em;
+  border-top: 1px solid #ececec;
+  font-size: 0.9em;
+}
+
+.eb-todo-card-sub {
+  display: flex;
+  align-items: flex-start;
+  gap: 5px;
+  padding: 1px 2px;
+  border-radius: 3px;
+  line-height: 1.35;
+}
+
+.eb-todo-card-sub.open {
+  background: #e3edfb;
+}
+
+.eb-todo-card-sub.done .eb-todo-sub-title,
+.eb-todo-card-sub.cancelled .eb-todo-sub-title {
+  opacity: 0.5;
+}
+
+.eb-todo-card-sub.cancelled .eb-todo-sub-title {
+  text-decoration: line-through;
+}
+
+.eb-todo-sub-title {
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.eb-todo-sub-title:hover {
+  text-decoration: underline;
+  text-decoration-thickness: 0.06em;
+  text-underline-offset: 0.18em;
+}
+
+.eb-todo-sub-title.empty {
+  color: #a0a0a0;
+  font-style: italic;
+}
+
 .eb-todo-card .eb-todo-note {
   padding-left: 1.45em;
 }
@@ -2067,6 +2226,12 @@ textarea.eb-file-text {
 
 .eb-todo-back:hover {
   background: #f0f0f0;
+}
+
+.eb-todo-back.active {
+  border-color: var(--eb-accent);
+  background: rgba(66, 98, 255, 0.1);
+  color: var(--eb-accent);
 }
 
 /* The page scrolls, down for a long list, and sideways when the lanes do not fit. */

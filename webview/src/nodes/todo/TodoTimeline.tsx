@@ -289,9 +289,9 @@ export function TodoTimeline({ path, text, fontSize, width, box, nodeId, standal
           scroller={() => scrollRef.current}
           focusTitle={titleFocus}
           apply={(edit) => apply(edit)}
-          onClose={() => {
+          onClose={(outside) => {
             setOpen(null);
-            focusRoot();
+            if (!outside) focusRoot();
           }}
         />
       )}

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import {
+  descendants,
   describeRepeat,
   getValue,
   idList,
@@ -19,6 +20,7 @@ import {
   type TodoEdit,
 } from '../../../../src/shared/todoFormat';
 import { shortDate } from '../../layout/dates';
+import { Codicon } from '../../ui/icons';
 
 type FieldKey = 'due' | 'estimate' | 'priority' | 'start' | 'repeat' | 'until' | 'times' | 'remind' | 'snooze' | 'after' | 'rel' | 'today' | 'proof';
 
@@ -145,11 +147,16 @@ interface Props {
   onRawEdit(): void;
   /** Unset: no "+ Add subtask" (Board mode shows no subtasks to type in). */
   onAddSubtask?(): void;
+  /** Delete the task with its subtasks. */
+  onDelete(): void;
 }
 
 /** The open block: description (the `note` key), the fields that have a value, "+ Add field", and the meta line. */
-export function TodoDetails({ doc, index, today, apply, onRawEdit, onAddSubtask }: Props) {
+export function TodoDetails({ doc, index, today, apply, onRawEdit, onAddSubtask, onDelete }: Props) {
   const task = doc.tasks[index];
+  /** A task with subtasks asks once more before it goes, with them. */
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const subtasks = descendants(doc, index).length;
   const tokens = taskMeta(task);
   const [added, setAdded] = useState<Set<FieldKey>>(new Set());
   const value = (key: string) => getValue(task, key);
@@ -345,6 +352,16 @@ export function TodoDetails({ doc, index, today, apply, onRawEdit, onAddSubtask 
         )}
         <button type="button" className="eb-todo-small" title="Edit the Markdown of this task" onClick={onRawEdit}>
           Text
+        </button>
+        <button
+          type="button"
+          className={`eb-todo-delete${confirmDelete ? ' confirm' : ''}`}
+          title={subtasks > 0 ? 'Delete this task and its subtasks (Ctrl+Z brings them back)' : 'Delete this task (Ctrl+Z brings it back)'}
+          onClick={() => (subtasks > 0 && !confirmDelete ? setConfirmDelete(true) : onDelete())}
+          onBlur={() => setConfirmDelete(false)}
+        >
+          <Codicon name="trash" />
+          {confirmDelete && <span>Delete with {subtasks} subtask{subtasks === 1 ? '' : 's'}?</span>}
         </button>
       </div>
     </div>

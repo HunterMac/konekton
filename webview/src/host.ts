@@ -35,6 +35,8 @@ export interface ViewState {
   timelineScale?: Scale;
   /** The full todo editor: list or lanes. */
   todoView?: 'todo' | 'board' | 'timeline';
+  /** The full todo editor, Board mode: false hides the subtasks on the cards. */
+  todoBoardSubtasks?: boolean;
   /** Old single viewport. Read as the Chaos viewport. */
   viewport?: SavedViewport;
 }

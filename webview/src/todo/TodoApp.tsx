@@ -31,6 +31,7 @@ export function TodoApp() {
   const canvases = useBoard((s) => s.todoCanvases);
   const [view, setViewState] = useState<View>(() => loadViewState().todoView ?? 'todo');
   const [fontSize, setFontSize] = useState(() => todoFontSize(window.innerWidth));
+  const [showSubtasks, setShowSubtasks] = useState(() => loadViewState().todoBoardSubtasks !== false);
 
   useEffect(() => {
     const onResize = () => setFontSize(todoFontSize(window.innerWidth));
@@ -60,7 +61,7 @@ export function TodoApp() {
   else if (file.status === 'missing') body = <div className="eb-todo-page-note">Missing file: {path}</div>;
   else if (file.status === 'tooLarge') body = <div className="eb-todo-page-note">File too large to show</div>;
   else if (file.status === 'binary') body = <div className="eb-todo-page-note">Not a text file</div>;
-  else if (view === 'board') body = <TodoBoard path={path} text={file.text ?? ''} fontSize={fontSize} width={0} box={BOX} nodeId={OWNER} standalone />;
+  else if (view === 'board') body = <TodoBoard path={path} text={file.text ?? ''} fontSize={fontSize} width={0} box={BOX} nodeId={OWNER} standalone showSubtasks={showSubtasks} />;
   else if (view === 'timeline') body = <TodoTimeline path={path} text={file.text ?? ''} fontSize={fontSize} width={0} box={BOX} nodeId={OWNER} standalone />;
   else body = <TodoList path={path} text={file.text ?? ''} fontSize={fontSize} width={0} box={BOX} nodeId={OWNER} standalone />;
 
@@ -82,6 +83,20 @@ export function TodoApp() {
           <button type="button" className="eb-todo-back" title="Show the Markdown text" onClick={() => store.getState().reopenAsText()}>
             Text
           </button>
+          {view === 'board' && (
+            <button
+              type="button"
+              className={`eb-todo-back${showSubtasks ? ' active' : ''}`}
+              title={showSubtasks ? 'Hide subtasks on the cards' : 'Show subtasks on the cards'}
+              aria-pressed={showSubtasks}
+              onClick={() => {
+                setShowSubtasks(!showSubtasks);
+                updateViewState({ todoBoardSubtasks: !showSubtasks });
+              }}
+            >
+              <Codicon name="list-tree" /> Subtasks
+            </button>
+          )}
           {/* Top center, like the Chaos / Board / Timeline switcher of a canvas. */}
           <span className="eb-chip-bar eb-todo-page-switcher" role="group" aria-label="View">
             {VIEWS.map((v) => (

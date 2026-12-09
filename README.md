@@ -33,9 +33,9 @@ Status and date belong to the item, so they are the same in every view. One item
 |---|---|
 | Add an object | Pick a tool in the left toolbar, then click the board. |
 | Move / select | Drag an object. Drag on empty board for a selection box. Shift+click adds to the selection. |
-| Pan | Space + drag, middle mouse drag, or two-finger scroll on a trackpad. |
+| Pan | The hand tool in the left toolbar (H; V goes back to select), Space + drag, middle mouse drag, or two-finger scroll on a trackpad. |
 | Zoom | Mouse wheel, trackpad pinch, or the controls at the bottom right (click the percentage to reset to 100 %). |
-| Edit text | Double-click an object. Esc or a click outside finishes. In a rectangle, Tab switches between title and body. |
+| Edit text | Double-click an object. Esc or a click outside finishes. In a rectangle, Tab switches between title and body. A file reference in Text view has **Edit fullscreen** in its header: the text over the whole page, Esc or ✕ saves and closes. |
 | Connect | Drag from a ball. Release on an object, or on empty space to create a new one. |
 | Move a line end | Select the line and drag the dot at its end. Dropping on empty space cancels. |
 | Label a line | Double-click the line, or select it and use the toolbar. |

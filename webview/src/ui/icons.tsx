@@ -17,6 +17,15 @@ export const RectangleIcon = (p: IconProps) => (
   </svg>
 );
 
+export const HandIcon = (p: IconProps) => (
+  <svg {...base} {...p}>
+    <path d="M5.5 8.5V3.75a1 1 0 0 1 2 0V7.5" />
+    <path d="M7.5 7V2.75a1 1 0 0 1 2 0V7.5" />
+    <path d="M9.5 7.5V3.75a1 1 0 0 1 2 0V8.5" />
+    <path d="M11.5 7a1 1 0 0 1 2 0v3a4.5 4.5 0 0 1-4.5 4.5H8.6a4 4 0 0 1-3.2-1.6L2.8 9.5a1 1 0 0 1 1.5-1.3l1.2 1.3" />
+  </svg>
+);
+
 export const GridIcon = (p: IconProps) => (
   <svg {...base} {...p}>
     <rect x="2" y="2" width="12" height="12" />

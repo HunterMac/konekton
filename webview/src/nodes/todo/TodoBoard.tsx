@@ -15,8 +15,11 @@ import {
   LANES,
   moveTaskTo,
   parseTodo,
+  setDone,
   setDoneWithSubtasks,
   setLane,
+  setStatus,
+  statusOf,
   subtreeEnd,
   type Lane,
   type TodoEdit,
@@ -57,13 +60,15 @@ interface Props {
   nodeId: string;
   /** The full todo editor: the page scrolls, not the lanes. */
   standalone?: boolean;
+  /** The subtasks of each card show under it. */
+  showSubtasks?: boolean;
 }
 
 /**
  * Board mode of a `*.todo.md` file reference: the top-level tasks of this one list as cards in Todo,
  * In progress and Done. Separate from the board-wide Chaos / Board / Timeline switch.
  */
-export function TodoBoard({ path, text, fontSize, width, box, nodeId, standalone = false }: Props) {
+export function TodoBoard({ path, text, fontSize, width, box, nodeId, standalone = false, showSubtasks = true }: Props) {
   const store = useBoardStore();
   const panelOwner = useBoard((s) => s.todoPanelOwner);
   const zoom = useStore((s) => s.transform[2]);
@@ -82,8 +87,11 @@ export function TodoBoard({ path, text, fontSize, width, box, nodeId, standalone
     else if (owner === nodeId) store.getState().setTodoPanelOwner(null);
   };
   const [pending, setPending] = useState<PendingDone | null>(null);
-  /** `onTitle`: the press started on the card title; released without a move, it opens the details. */
-  const [drag, setDrag] = useState<{ from: number; startX: number; startY: number; moving: boolean; onTitle: boolean; drop?: Drop } | null>(null);
+  /**
+   * `onTitle`: the press started on the card title; released without a move, it opens the details. `sub`: the press
+   * started on the title of that subtask, whose details open instead.
+   */
+  const [drag, setDrag] = useState<{ from: number; startX: number; startY: number; moving: boolean; onTitle: boolean; sub?: number; drop?: Drop } | null>(null);
   /** Goes up when a click on a title opens the panel: the panel then puts the caret in its title. */
   const [titleFocus, setTitleFocus] = useState(0);
   useReleasePanel(nodeId);
@@ -146,7 +154,7 @@ export function TodoBoard({ path, text, fontSize, width, box, nodeId, standalone
       if (el) ro.observe(el);
     }
     return () => ro.disconnect();
-  }, [doc, editIndex, pending, zoom]);
+  }, [doc, editIndex, pending, zoom, showSubtasks]);
 
   const focusBoard = () => rootRef.current?.focus({ preventScroll: true });
 
@@ -196,6 +204,23 @@ export function TodoBoard({ path, text, fontSize, width, box, nodeId, standalone
     if (t.checked || isCancelled(t)) apply(setLane(doc, i, 'todo', today));
     else if (laneOf(t) === 'inProgress') moveCard(i, { lane: 'done' });
     else moveCard(i, { lane: 'inProgress' });
+  };
+
+  /** The checkbox of a subtask on a card cycles Todo -> In progress -> Done -> Todo, as in the list. */
+  const toggleSub = (i: number) => {
+    const t = doc.tasks[i];
+    if (t.checked) apply(setDone(doc, i, false, today));
+    else if (statusOf(t) !== 'inProgress') apply(setStatus(doc, i, 'inProgress', today));
+    else apply(setDone(doc, i, true, today));
+  };
+
+  /** Open the details of task `i`, or close them when they are open (a second click on its title). */
+  const toggleOpen = (i: number) => {
+    if (openIndex === i) setOpen(null);
+    else {
+      setOpen(refAt(doc, i));
+      setTitleFocus((n) => n + 1);
+    }
   };
 
   /** A new card at the end of the file: new tasks start in Todo. */
@@ -311,7 +336,9 @@ export function TodoBoard({ path, text, fontSize, width, box, nodeId, standalone
     e.currentTarget.setPointerCapture(e.pointerId);
     setSelected(refAt(doc, i));
     focusBoard();
-    setDrag({ from: i, startX: e.clientX, startY: e.clientY, moving: false, onTitle: (e.target as HTMLElement).closest('.eb-todo-title') !== null });
+    const target = e.target as HTMLElement;
+    const sub = target.closest('.eb-todo-sub-title') ? Number(target.closest<HTMLElement>('[data-sub]')?.dataset.sub) : undefined;
+    setDrag({ from: i, startX: e.clientX, startY: e.clientY, moving: false, onTitle: target.closest('.eb-todo-title') !== null, ...(sub !== undefined && !Number.isNaN(sub) ? { sub } : {}) });
   };
 
   const onCardMove = (e: ReactPointerEvent) => {
@@ -325,14 +352,9 @@ export function TodoBoard({ path, text, fontSize, width, box, nodeId, standalone
 
   const onCardUp = () => {
     if (drag?.moving && drag.drop) moveCard(drag.from, drag.drop);
-    else if (drag && !drag.moving && drag.onTitle) {
-      // A second click on the title of the open task closes the details.
-      if (openIndex === drag.from) setOpen(null);
-      else {
-        setOpen(refAt(doc, drag.from));
-        setTitleFocus((n) => n + 1);
-      }
-    }
+    // A second click on the title of the open task closes the details.
+    else if (drag && !drag.moving && drag.sub !== undefined) toggleOpen(drag.sub);
+    else if (drag && !drag.moving && drag.onTitle) toggleOpen(drag.from);
     setDrag(null);
   };
 
@@ -393,6 +415,35 @@ export function TodoBoard({ path, text, fontSize, width, box, nodeId, standalone
                 {kidsDone}/{kids.length}
               </span>
             )}
+          </div>
+        )}
+        {showSubtasks && t.children.length > 0 && (
+          <div className="eb-todo-card-subs">
+            {descendants(doc, i).map((d) => {
+              const sub = doc.tasks[d];
+              const subStatus = getValue(sub, 'status');
+              const subTitle = taskMeta(sub).title;
+              return (
+                <div
+                  key={`s${sub.line}`}
+                  className={`eb-todo-card-sub${sub.checked ? ' done' : ''}${isCancelled(sub) ? ' cancelled' : ''}${openIndex === d ? ' open' : ''}`}
+                  data-sub={d}
+                  style={{ paddingLeft: `${(sub.depth - t.depth - 1) * 1.1}em` }}
+                >
+                  <button
+                    type="button"
+                    className={`eb-todo-check${sub.checked ? ' checked' : subStatus === 'inProgress' ? ' progress' : subStatus === 'waiting' ? ' waiting' : ''}`}
+                    title={sub.checked ? 'Mark not done' : subStatus === 'inProgress' ? 'Mark done' : 'Start'}
+                    onClick={() => toggleSub(d)}
+                  >
+                    {sub.checked ? <Codicon name="check" /> : subStatus === 'inProgress' ? <ProgressIcon /> : null}
+                  </button>
+                  <span className={`eb-todo-sub-title${subTitle === '' ? ' empty' : ''}`} title="Details">
+                    {subTitle === '' ? 'Untitled' : subTitle}
+                  </span>
+                </div>
+              );
+            })}
           </div>
         )}
       </div>
@@ -463,13 +514,13 @@ export function TodoBoard({ path, text, fontSize, width, box, nodeId, standalone
           fontSize={fontSize}
           zoom={zoom}
           standalone={standalone}
-          anchor={() => rootRef.current?.querySelector<HTMLElement>(`[data-card="${openIndex}"]`) ?? null}
-          scroller={() => rootRef.current?.querySelector<HTMLElement>(`[data-card="${openIndex}"]`)?.closest<HTMLElement>('[data-lane]') ?? null}
+          anchor={() => rootRef.current?.querySelector<HTMLElement>(`[data-card="${openIndex}"], [data-sub="${openIndex}"]`) ?? null}
+          scroller={() => rootRef.current?.querySelector<HTMLElement>(`[data-card="${openIndex}"], [data-sub="${openIndex}"]`)?.closest<HTMLElement>('[data-lane]') ?? null}
           focusTitle={titleFocus}
           apply={(edit) => apply(edit)}
-          onClose={() => {
+          onClose={(outside) => {
             setOpen(null);
-            focusBoard();
+            if (!outside) focusBoard();
           }}
         />
       )}
